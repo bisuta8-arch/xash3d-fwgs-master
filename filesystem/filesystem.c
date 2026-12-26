@@ -1383,6 +1383,37 @@ void FS_Rescan( uint32_t flags, const char *language )
 
 	((gameinfo_t *)GI)->added = true; // getting rid of const here, as this modifier only for the engine
 	FS_AddGameHierarchy( GI->gamefolder, FS_GAMEDIR_PATH | flags );
+
+	/*
+	 * Some Windows launchers start the engine with a working directory that
+	 * differs from the executable directory. If the normal directory scan
+	 * didn't expose the required Half-Life console character lump, try
+	 * mounting the core gfx.wad files by their absolute paths.
+	 */
+	if( !FS_FileExists( "gfx/conchars", false ))
+	{
+		const char *core_dirs[] = { GI->basedir, GI->falldir, GI->gamefolder };
+		int j;
+
+		for( j = 0; j < ARRAYSIZE( core_dirs ); j++ )
+		{
+			char wadpath[MAX_SYSPATH];
+
+			if( COM_StringEmptyOrNULL( core_dirs[j] ))
+				continue;
+
+			Q_snprintf( wadpath, sizeof( wadpath ), "%s/%s/gfx.wad", fs_rootdir, core_dirs[j] );
+
+			if( FS_SysFileExists( wadpath ))
+			{
+				Con_Reportf( "%s: fallback mounting %s\\n", __func__, wadpath );
+				FS_MountArchive_Fullpath( wadpath, FS_NOWRITE_PATH );
+			}
+
+			if( FS_FileExists( "gfx/conchars", false ))
+				break;
+		}
+	}
 }
 
 /*
