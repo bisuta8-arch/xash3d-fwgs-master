@@ -138,6 +138,8 @@ int			g_nTopColor, g_nBottomColor;	// remap colors
 int			g_nFaceFlags, g_nForceFaceFlags;
 
 
+static qboolean g_studioPBRActive;
+
 #if XASH_WIN32 && !XASH_GL_STATIC && !XASH_GLES
 CVAR_DEFINE_AUTO( r_fake_rtx, "0", FCVAR_GLCONFIG, "enable GLSL 1.20 PBR materials for Studio Models" );
 
@@ -255,6 +257,8 @@ static void R_StudioPBRInit( void )
 	};
 
 	memset( &g_studioPBR, 0, sizeof( g_studioPBR ));
+	g_studioPBRActive = false;
+	gEngfuncs.Cvar_RegisterVariable( &r_fake_rtx );
 	if( !GL_Support( GL_SHADER_OBJECTS_EXT ) || !GL_Support( GL_SHADER_GLSL100_EXT ))
 		return;
 	if( glConfig.version_major < 2 || GL_MaxTextureUnits() < 9 )
@@ -335,6 +339,7 @@ static qboolean R_StudioPBRBegin( int textureIndex )
 		return false;
 
 	pglUseProgramObjectARB( g_studioPBR.program );
+	g_studioPBRActive = true;
 	pglUniform1iARB( g_studioPBR.hasAO, maps[0] != 0 );
 	pglUniform1iARB( g_studioPBR.hasNormal, maps[1] != 0 );
 	pglUniform1iARB( g_studioPBR.hasRoughness, maps[2] != 0 );
@@ -354,6 +359,7 @@ static void R_StudioPBREnd( void )
 {
 	int i;
 	if( !g_studioPBR.program ) return;
+	g_studioPBRActive = false;
 	pglUseProgramObjectARB( 0 );
 	for( i = 1; i < 9; i++ )
 	{
@@ -363,7 +369,7 @@ static void R_StudioPBREnd( void )
 	GL_SelectTexture( 0 );
 }
 #else
-static void R_StudioPBRInit( void ) {}
+static void R_StudioPBRInit( void ) { g_studioPBRActive = false; }
 static qboolean R_StudioPBRBegin( int textureIndex ) { (void)textureIndex; return false; }
 static void R_StudioPBREnd( void ) {}
 #endif
@@ -2147,6 +2153,8 @@ static void R_StudioDrawNormalMesh( short *ptricmds, vec3_t *pstudionorms, float
 		for( ; i > 0; i--, ptricmds += 4 )
 		{
 			R_StudioSetColorBegin( ptricmds, pstudionorms );
+			if( g_studioPBRActive )
+				pglNormal3fv( g_studio.norms[ptricmds[1]] );
 
 			pglTexCoord2f( ptricmds[2] * s, ptricmds[3] * t );
 			pglVertex3fv( g_studio.verts[ptricmds[0]] );
@@ -2179,6 +2187,8 @@ static void R_StudioDrawFloatMesh( short *ptricmds, vec3_t *pstudionorms )
 		for( ; i > 0; i--, ptricmds += 4 )
 		{
 			R_StudioSetColorBegin( ptricmds, pstudionorms );
+			if( g_studioPBRActive )
+				pglNormal3fv( g_studio.norms[ptricmds[1]] );
 			pglTexCoord2f( HalfToFloat( ptricmds[2] ), HalfToFloat( ptricmds[3] ));
 			pglVertex3fv( g_studio.verts[ptricmds[0]] );
 		}
@@ -2516,6 +2526,9 @@ static void R_StudioDrawPoints( void )
 			Matrix3x4_VectorTransform( g_studio.bonestransform[pvertbone[i]], pstudioverts[i], g_studio.verts[i] );
 			R_LightStrength( pvertbone[i], pstudioverts[i], g_studio.lightpos[i] );
 		}
+		// Keep transformed normals available to the GLSL 1.20 path.
+		for( i = 0; i < m_pSubModel->numnorms; i++ )
+			Matrix3x4_VectorRotate( g_studio.bonestransform[pnormbone[i]], pstudionorms[i], g_studio.norms[i] );
 	}
 
 	// generate shared normals for properly scaling glowing shell
@@ -2634,7 +2647,8 @@ static void R_StudioDrawPoints( void )
 			}
 
 			if( !( g_nFaceFlags & ( STUDIO_NF_CHROME | STUDIO_NF_MASKED | STUDIO_NF_ADDITIVE )) &&
-				R_ModelOpaque( RI.currententity->curstate.rendermode ))
+				R_ModelOpaque( RI.currententity->curstate.rendermode ) &&
+				!( r_lightmap->value && !r_fullbright->value ))
 				pbrActive = R_StudioPBRBegin( pbrTextures[pskinref[pmesh->skinref]].index );
 
 			if( r_studio_drawelements.value )
