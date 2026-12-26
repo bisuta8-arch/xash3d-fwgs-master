@@ -4,7 +4,7 @@
 
 cd $GITHUB_WORKSPACE || die
 
-./waf configure --enable-lto --ios build install --destdir=build/ios || die_configure
+python3 waf configure --enable-lto --ios build install --destdir=build/ios || die_configure
 
 cp -vr /Library/Frameworks/SDL2.framework ./build
 
