@@ -113,6 +113,7 @@ typedef struct
 	// drawelements renderer
 	vec3_t			arrayverts[MAXSTUDIOVERTS];
 	vec2_t			arraycoord[MAXSTUDIOVERTS];
+	vec2_t			arraycoord1[MAXSTUDIOVERTS];
 	unsigned short	arrayelems[MAXSTUDIOVERTS*6];
 	GLubyte			arraycolor[MAXSTUDIOVERTS][4];
 	uint			numverts;
@@ -2331,6 +2332,8 @@ static void R_StudioBuildArrayNormalMesh( short *ptricmds, vec3_t *pstudionorms,
 
 			g_studio.arraycoord[g_studio.numverts][0] = ptricmds[2] * s;
 			g_studio.arraycoord[g_studio.numverts][1] = ptricmds[3] * t;
+			g_studio.arraycoord1[g_studio.numverts][0] = ptricmds[2] * s;
+			g_studio.arraycoord1[g_studio.numverts][1] = ptricmds[3] * t;
 
 			VectorCopy( g_studio.verts[ptricmds[0]], g_studio.arrayverts[g_studio.numverts] );
 			g_studio.numverts++;
@@ -2374,6 +2377,8 @@ static void R_StudioBuildArrayFloatMesh( short *ptricmds, vec3_t *pstudionorms )
 
 			g_studio.arraycoord[g_studio.numverts][0] = HalfToFloat( ptricmds[2] );
 			g_studio.arraycoord[g_studio.numverts][1] = HalfToFloat( ptricmds[3] );
+			g_studio.arraycoord1[g_studio.numverts][0] = HalfToFloat( ptricmds[2] );
+			g_studio.arraycoord1[g_studio.numverts][1] = HalfToFloat( ptricmds[3] );
 
 			VectorCopy( g_studio.verts[ptricmds[0]], g_studio.arrayverts[g_studio.numverts] );
 			g_studio.numverts++;
@@ -2439,6 +2444,8 @@ static void R_StudioBuildArrayChromeMesh( short *ptricmds, vec3_t *pstudionorms,
 
 			g_studio.arraycoord[g_studio.numverts][0] = g_studio.chrome[idx][0] * s;
 			g_studio.arraycoord[g_studio.numverts][1] = g_studio.chrome[idx][1] * t;
+			g_studio.arraycoord1[g_studio.numverts][0] = glowShell ? 0.0f : ptricmds[2] * s;
+			g_studio.arraycoord1[g_studio.numverts][1] = glowShell ? 0.0f : ptricmds[3] * t;
 
 			g_studio.numverts++;
 		}
@@ -2452,6 +2459,14 @@ static void R_StudioDrawArrays( uint startverts, uint startelems )
 
 	pglEnableClientState( GL_TEXTURE_COORD_ARRAY );
 	pglTexCoordPointer( 2, GL_FLOAT, 0, g_studio.arraycoord );
+
+	if( g_studioPBRActive )
+	{
+		GL_SelectTexture( 1 );
+		pglEnableClientState( GL_TEXTURE_COORD_ARRAY );
+		pglTexCoordPointer( 2, GL_FLOAT, 0, g_studio.arraycoord1 );
+		GL_SelectTexture( 0 );
+	}
 
 	if( !( g_nForceFaceFlags & STUDIO_NF_CHROME ) )
 	{
@@ -2468,6 +2483,12 @@ static void R_StudioDrawArrays( uint startverts, uint startelems )
 		pglDrawElements( GL_TRIANGLES, g_studio.numelems - startelems, GL_UNSIGNED_SHORT, &g_studio.arrayelems[startelems] );
 	pglDisableClientState( GL_VERTEX_ARRAY );
 	pglDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	if( g_studioPBRActive )
+	{
+		GL_SelectTexture( 1 );
+		pglDisableClientState( GL_TEXTURE_COORD_ARRAY );
+		GL_SelectTexture( 0 );
+	}
 	if( !( g_nForceFaceFlags & STUDIO_NF_CHROME ) )
 		pglDisableClientState( GL_COLOR_ARRAY );
 }
