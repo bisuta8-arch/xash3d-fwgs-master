@@ -2247,6 +2247,7 @@ static void R_StudioDrawChromeMesh( short *ptricmds, vec3_t *pstudionorms, float
 				idx = ptricmds[1];
 				lv = (float *)g_studio.lightvalues[ptricmds[1]];
 				R_StudioSetColorBegin( ptricmds, pstudionorms );
+				if( g_studioPBRActive ) pglNormal3fv( g_studio.norms[ptricmds[1]] );
 				if( g_studioPBRActive ) GL_MultiTexCoord2f( 1, ptricmds[2] * s, ptricmds[3] * t );
 				pglTexCoord2f( g_studio.chrome[idx][0] * s, g_studio.chrome[idx][1] * t );
 				pglVertex3fv( g_studio.verts[ptricmds[0]] );
