@@ -3728,20 +3728,10 @@ when multiple model textures resolve to the same material path.
 */
 static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, const char *name, int flags )
 {
-	static const struct
+	static const char *mapSuffixes[] =
 	{
-		const char *suffix;
-		int *unused;
-	} mapNames[] =
-	{
-		{ "_ao", NULL },
-		{ "_normal", NULL },
-		{ "_roughness", NULL },
-		{ "_specular", NULL },
-		{ "_glossiness", NULL },
-		{ "_metalness", NULL },
-		{ "_emissive", NULL },
-		{ "_orm", NULL }
+		"_ao", "_normal", "_roughness", "_specular",
+		"_glossiness", "_metalness", "_emissive", "_orm"
 	};
 	int *handles[] =
 	{
@@ -3757,12 +3747,12 @@ static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, co
 	char path[256];
 	int i;
 
-	for( i = 0; i < (int)ARRAY_NUM( mapNames ); i++ )
+	for( i = 0; i < 8; i++ )
 	{
-		int mapFlags = flags;
+		int mapFlags = flags & TF_NOMIPMAP;
 
 		if( !R_SearchForTextureReplacement( path, sizeof( path ), mdlname,
-			"materials/%s/%s%s.tga", mdlname, name, mapNames[i].suffix ))
+			"materials/%s/%s%s.tga", mdlname, name, mapSuffixes[i] ))
 			continue;
 
 		if( i == 1 )
