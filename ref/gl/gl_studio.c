@@ -4020,6 +4020,12 @@ static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, co
 	{
 		int mapFlags = flags & TF_NOMIPMAP;
 
+		// The base texture cache entry owns one reference to each companion
+		// map. Avoid adding duplicate references when the same base texture is
+		// encountered through another model or skin.
+		if( *handles[i] )
+			continue;
+
 		if( !R_SearchForTextureReplacement( path, sizeof( path ), mdlname,
 			"materials/%s/%s%s.tga", mdlname, name, mapSuffixes[i] ))
 			continue;
@@ -4028,6 +4034,8 @@ static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, co
 			SetBits( mapFlags, TF_NORMALMAP );
 
 		*handles[i] = GL_LoadTexture( path, NULL, 0, mapFlags );
+		if( *handles[i] > 0 && *handles[i] < MAX_TEXTURES )
+			R_GetTexture( *handles[i] )->pbr_refcount++;
 	}
 }
 
