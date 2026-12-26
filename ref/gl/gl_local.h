@@ -470,6 +470,10 @@ mspriteframe_t *R_GetSpriteFrame( const model_t *pModel, int frame, float yaw );
 void R_DrawSpriteModel( cl_entity_t *e );
 
 //
+// Shared GLSL 1.20 PBR material pass (Studio Models and BSP surfaces).
+qboolean R_PBRBegin( int textureIndex, const int *materialMaps );
+void R_PBREnd( void );
+
 // gl_studio.c
 //
 void R_StudioInit( void );
