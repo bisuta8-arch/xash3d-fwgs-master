@@ -2657,7 +2657,8 @@ static void R_StudioDrawPoints( void )
 				if( remap ) pbrTextures = remap;
 			}
 
-			if( !( g_nFaceFlags & STUDIO_NF_ADDITIVE ) &&
+			if( shellscale <= 0.0f &&
+				!( g_nFaceFlags & STUDIO_NF_ADDITIVE ) &&
 				!( g_nForceFaceFlags & STUDIO_NF_CHROME ) &&
 				R_ModelOpaque( RI.currententity->curstate.rendermode ) &&
 				!( r_lightmap->value && !r_fullbright->value ))
