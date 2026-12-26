@@ -54,7 +54,7 @@ jobs:
           - os: ubuntu-latest
             targetos: nswitch
             targetarch: arm64
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             targetos: psvita
             targetarch: armv7hf
           - os: windows-latest
