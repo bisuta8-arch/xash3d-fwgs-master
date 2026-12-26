@@ -2644,8 +2644,8 @@ static void R_StudioDrawPoints( void )
 
 		R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
 
-		// PBR supports opaque UV meshes, including alpha-tested masked materials.
-		// Chrome, additive and translucent materials retain the legacy Studio path.
+		// PBR supports opaque UV meshes and Chrome materials with separate material UVs.
+		// Additive, translucent and forced GlowShell passes retain the legacy Studio path.
 		{
 			mstudiotexture_t *pbrTextures = ptexture;
 			qboolean pbrActive = false;
