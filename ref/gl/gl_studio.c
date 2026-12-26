@@ -194,7 +194,7 @@ static const char studioPBRFragmentShader[] =
 	" vec3 N = normalize(vNormal);\n"
 	" if (uHasNormal != 0) {\n"
 	"  vec3 q0 = dFdx(vEyePos), q1 = dFdy(vEyePos);\n"
-	"  vec2 st0 = dFdx(vUV), st1 = dFdy(vUV);\n"
+	"  vec2 st0 = dFdx(vMaterialUV), st1 = dFdy(vMaterialUV);\n"
 	"  vec3 T = normalize(q0 * st1.t - q1 * st0.t);\n"
 	"  vec3 B = normalize(-q0 * st1.s + q1 * st0.s);\n"
 	"  vec3 mapN = texture2D(uNormal, vMaterialUV).xyz * 2.0 - 1.0;\n"
