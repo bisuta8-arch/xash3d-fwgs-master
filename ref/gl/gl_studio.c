@@ -314,7 +314,7 @@ static void R_StudioPBRInit( void )
 	pglUseProgramObjectARB( 0 );
 }
 
-static qboolean R_StudioPBRBegin( int textureIndex )
+qboolean R_PBRBegin( int textureIndex, const int *materialMaps )
 {
 	gl_texture_t *material;
 	int maps[8], i;
@@ -325,14 +325,14 @@ static qboolean R_StudioPBRBegin( int textureIndex )
 		return false;
 
 	material = R_GetTexture( textureIndex );
-	maps[0] = material->pbr_ao;
-	maps[1] = material->pbr_normal;
-	maps[2] = material->pbr_roughness;
-	maps[3] = material->pbr_specular;
-	maps[4] = material->pbr_glossiness;
-	maps[5] = material->pbr_metalness;
-	maps[6] = material->pbr_emissive;
-	maps[7] = material->pbr_orm;
+	if( materialMaps ) memcpy( maps, materialMaps, sizeof( maps ));
+	else
+	{
+		maps[0] = material->pbr_ao; maps[1] = material->pbr_normal;
+		maps[2] = material->pbr_roughness; maps[3] = material->pbr_specular;
+		maps[4] = material->pbr_glossiness; maps[5] = material->pbr_metalness;
+		maps[6] = material->pbr_emissive; maps[7] = material->pbr_orm;
+	}
 
 	if( !maps[0] && !maps[1] && !maps[2] && !maps[3] &&
 		!maps[4] && !maps[5] && !maps[6] && !maps[7] )
@@ -355,7 +355,9 @@ static qboolean R_StudioPBRBegin( int textureIndex )
 	return true;
 }
 
-static void R_StudioPBREnd( void )
+static qboolean R_StudioPBRBegin( int textureIndex ) { return R_PBRBegin( textureIndex, NULL ); }
+
+void R_PBREnd( void )
 {
 	int i;
 	if( !g_studioPBR.program ) return;
@@ -371,7 +373,8 @@ static void R_StudioPBREnd( void )
 #else
 static void R_StudioPBRInit( void ) { g_studioPBRActive = false; }
 static qboolean R_StudioPBRBegin( int textureIndex ) { (void)textureIndex; return false; }
-static void R_StudioPBREnd( void ) {}
+qboolean R_PBRBegin( int textureIndex, const int *materialMaps ) { (void)textureIndex; (void)materialMaps; return false; }
+void R_PBREnd( void ) {}
 #endif
 
 /*
@@ -2671,7 +2674,7 @@ static void R_StudioDrawPoints( void )
 			}
 
 			if( pbrActive )
-				R_StudioPBREnd();
+				R_PBREnd();
 		}
 
 		if( FBitSet( g_nFaceFlags, STUDIO_NF_MASKED ))
