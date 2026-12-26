@@ -126,6 +126,7 @@ typedef struct gltexture_s
 	int		pbr_metalness;
 	int		pbr_emissive;
 	int		pbr_orm;
+	unsigned int	pbr_refcount; // number of base materials referencing this texture as a companion map
 
 	rgba_t		fogParams;	// some water textures
 					// contain info about underwater fog
