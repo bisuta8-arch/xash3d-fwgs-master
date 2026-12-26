@@ -70,15 +70,15 @@ build_engine()
 		WAF_EXTRA_ARGS+=" --enable-tests"
 	fi
 
-	./waf configure $WAF_EXTRA_ARGS --enable-lto --enable-bundled-deps -s SDL2_linux --enable-stbtt --enable-utils --enable-tui --enable-dedicated || die_configure
+	python3 waf configure $WAF_EXTRA_ARGS --enable-lto --enable-bundled-deps -s SDL2_linux --enable-stbtt --enable-utils --enable-tui --enable-dedicated || die_configure
 
-	./waf build || die_configure
+	python3 waf build || die_configure
 }
 
 deploy_engine()
 {
 	cd "$BUILDDIR" || die
-	./waf install --destdir="$APPDIR" || die
+	python3 waf install --destdir="$APPDIR" || die
 
 	cp -av SDL2_linux/lib/libSDL2.so SDL2_linux/lib/libSDL2-* "$APPDIR/"
 
