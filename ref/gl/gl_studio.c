@@ -3718,6 +3718,62 @@ void R_DrawViewModel( void )
 
 /*
 ====================
+R_StudioLoadPBRMaps
+
+Load optional companion maps for a Studio Model base texture.
+The GL texture cache owns the companion images; the base texture
+only keeps their handles. This also allows maps to be shared safely
+when multiple model textures resolve to the same material path.
+====================
+*/
+static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, const char *name, int flags )
+{
+	static const struct
+	{
+		const char *suffix;
+		int *unused;
+	} mapNames[] =
+	{
+		{ "_ao", NULL },
+		{ "_normal", NULL },
+		{ "_roughness", NULL },
+		{ "_specular", NULL },
+		{ "_glossiness", NULL },
+		{ "_metalness", NULL },
+		{ "_emissive", NULL },
+		{ "_orm", NULL }
+	};
+	int *handles[] =
+	{
+		&material->pbr_ao,
+		&material->pbr_normal,
+		&material->pbr_roughness,
+		&material->pbr_specular,
+		&material->pbr_glossiness,
+		&material->pbr_metalness,
+		&material->pbr_emissive,
+		&material->pbr_orm
+	};
+	char path[256];
+	int i;
+
+	for( i = 0; i < (int)ARRAY_NUM( mapNames ); i++ )
+	{
+		int mapFlags = flags;
+
+		if( !R_SearchForTextureReplacement( path, sizeof( path ), mdlname,
+			"materials/%s/%s%s.tga", mdlname, name, mapNames[i].suffix ))
+			continue;
+
+		if( i == 1 )
+			SetBits( mapFlags, TF_NORMALMAP );
+
+		*handles[i] = GL_LoadTexture( path, NULL, 0, mapFlags );
+	}
+}
+
+/*
+====================
 R_StudioLoadTexture
 
 load model texture with unique name
@@ -3822,6 +3878,15 @@ static void R_StudioLoadTexture( model_t *mod, studiohdr_t *phdr, mstudiotexture
 	{
 		// duplicate texnum for easy acess
 		tx->gl_texturenum = ptexture->index;
+	}
+
+	// Attach optional PBR maps to every regular Studio Model texture.
+	// Colormaps use palette/remap data and must retain their original path.
+	if( !FBitSet( ptexture->flags, STUDIO_NF_COLORMAP ) &&
+		ptexture->index > 0 && ptexture->index < MAX_TEXTURES &&
+		ptexture->index != tr.defaultTexture )
+	{
+		R_StudioLoadPBRMaps( R_GetTexture( ptexture->index ), mdlname, name, flags );
 	}
 }
 
