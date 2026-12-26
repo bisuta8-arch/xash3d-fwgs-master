@@ -2637,8 +2637,8 @@ static void R_StudioDrawPoints( void )
 
 		R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
 
-		// PBR is limited to opaque, ordinary UV meshes. Chrome, masked,
-		// additive and translucent materials retain the legacy Studio path.
+		// PBR supports opaque UV meshes, including alpha-tested masked materials.
+		// Chrome, additive and translucent materials retain the legacy Studio path.
 		{
 			mstudiotexture_t *pbrTextures = ptexture;
 			qboolean pbrActive = false;
@@ -2649,7 +2649,7 @@ static void R_StudioDrawPoints( void )
 				if( remap ) pbrTextures = remap;
 			}
 
-			if( !( g_nFaceFlags & ( STUDIO_NF_CHROME | STUDIO_NF_MASKED | STUDIO_NF_ADDITIVE )) &&
+			if( !( g_nFaceFlags & ( STUDIO_NF_CHROME | STUDIO_NF_ADDITIVE )) &&
 				R_ModelOpaque( RI.currententity->curstate.rendermode ) &&
 				!( r_lightmap->value && !r_fullbright->value ))
 				pbrActive = R_StudioPBRBegin( pbrTextures[pskinref[pmesh->skinref]].index );
