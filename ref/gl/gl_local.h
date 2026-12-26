@@ -117,6 +117,16 @@ typedef struct gltexture_s
 	GLint		encode;		// using GLSL decoder
 	texFlags_t	flags;
 
+	// Companion PBR maps for this base texture (0 means unavailable).
+	int		pbr_ao;
+	int		pbr_normal;
+	int		pbr_roughness;
+	int		pbr_specular;
+	int		pbr_glossiness;
+	int		pbr_metalness;
+	int		pbr_emissive;
+	int		pbr_orm;
+
 	rgba_t		fogParams;	// some water textures
 					// contain info about underwater fog
 	rgbdata_t		*original;	// keep original image
