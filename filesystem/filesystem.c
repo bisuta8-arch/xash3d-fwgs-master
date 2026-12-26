@@ -1406,7 +1406,7 @@ void FS_Rescan( uint32_t flags, const char *language )
 
 			if( FS_SysFileExists( wadpath ))
 			{
-				Con_Reportf( "%s: fallback mounting %s\\n", __func__, wadpath );
+				Con_Reportf( "%s: fallback mounting %s\n", __func__, wadpath );
 				FS_MountArchive_Fullpath( wadpath, FS_NOWRITE_PATH );
 			}
 
