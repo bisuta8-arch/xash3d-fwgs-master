@@ -187,7 +187,7 @@ static const char studioPBRFragmentShader[] =
 	"varying vec4 vColor;\n"
 	"void main(void)\n"
 	"{\n"
-	" vec4 base = texture2D(uBase, vUV) * vColor;\n"
+	" vec4 base = texture2D(uBase, vUV);\n"
 	" vec3 N = normalize(vNormal);\n"
 	" if (uHasNormal != 0) {\n"
 	"  vec3 q0 = dFdx(vEyePos), q1 = dFdy(vEyePos);\n"
@@ -201,7 +201,7 @@ static const char studioPBRFragmentShader[] =
 	" if (uHasORM != 0) orm = texture2D(uORM, vUV).rgb;\n"
 	" float ao = (uHasORM != 0) ? orm.r : ((uHasAO != 0) ? texture2D(uAO, vUV).r : 1.0);\n"
 	" float roughness = (uHasORM != 0) ? orm.g : ((uHasRoughness != 0) ? texture2D(uRoughness, vUV).r : 0.65);\n"
-	" if (uHasORM == 0 && uHasGlossiness != 0) roughness = 1.0 - texture2D(uGlossiness, vUV).r;\n"
+	" if (uHasORM == 0 && uHasRoughness == 0 && uHasGlossiness != 0) roughness = 1.0 - texture2D(uGlossiness, vUV).r;\n"
 	" float metalness = (uHasORM != 0) ? orm.b : ((uHasMetalness != 0) ? texture2D(uMetalness, vUV).r : 0.0);\n"
 	" float specMask = (uHasSpecular != 0) ? texture2D(uSpecular, vUV).r : 1.0;\n"
 	" roughness = clamp(roughness, 0.04, 1.0);\n"
@@ -215,11 +215,11 @@ static const char studioPBRFragmentShader[] =
 	" vec3 dielectric = vec3(0.04 * specMask);\n"
 	" vec3 F0 = mix(dielectric, base.rgb, metalness);\n"
 	" float specular = pow(NdotH, specPower) * NdotL;\n"
-	" vec3 diffuse = base.rgb * (1.0 - metalness) * (0.12 + 0.88 * NdotL);\n"
-	" vec3 reflected = F0 * specular * (1.0 - roughness * 0.65);\n"
+	" vec3 diffuse = base.rgb * vColor.rgb * (1.0 - metalness);\n"
+	" vec3 reflected = F0 * specular * vColor.rgb * (1.0 - roughness * 0.65);\n"
 	" vec3 emissive = (uHasEmissive != 0) ? texture2D(uEmissive, vUV).rgb : vec3(0.0);\n"
 	" vec3 color = (diffuse * ao) + reflected + emissive;\n"
-	" gl_FragColor = vec4(color, base.a);\n"
+	" gl_FragColor = vec4(color, base.a * vColor.a);\n"
 	"}\n";
 
 static GLhandleARB R_StudioPBRCompileShader( GLenum type, const char *source )
@@ -261,7 +261,7 @@ static void R_StudioPBRInit( void )
 	gEngfuncs.Cvar_RegisterVariable( &r_fake_rtx );
 	if( !GL_Support( GL_SHADER_OBJECTS_EXT ) || !GL_Support( GL_SHADER_GLSL100_EXT ))
 		return;
-	if( glConfig.version_major < 2 || GL_MaxTextureUnits() < 9 )
+	if( glConfig.version_major < 2 || ( glConfig.version_major == 2 && glConfig.version_minor < 1 ) || GL_MaxTextureUnits() < 9 )
 		return;
 
 	vertex = R_StudioPBRCompileShader( GL_VERTEX_SHADER_ARB, studioPBRVertexShader );
