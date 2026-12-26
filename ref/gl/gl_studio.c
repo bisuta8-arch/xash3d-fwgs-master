@@ -2651,7 +2651,7 @@ static void R_StudioDrawPoints( void )
 				!( r_lightmap->value && !r_fullbright->value ))
 				pbrActive = R_StudioPBRBegin( pbrTextures[pskinref[pmesh->skinref]].index );
 
-			if( r_studio_drawelements.value )
+			if( r_studio_drawelements.value && !pbrActive )
 		{
 			if( FBitSet( g_nFaceFlags, STUDIO_NF_CHROME ))
 				R_StudioBuildArrayChromeMesh( ptricmds, pstudionorms, s, t, shellscale );
