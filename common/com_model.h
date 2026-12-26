@@ -97,6 +97,9 @@ typedef struct texture_s
 	unsigned short	fb_texturenum;	// auto-luma texturenum
 	unsigned short	dt_texturenum;	// detail-texture binding
 	unsigned int	unused[3];	// reserved
+	// Companion PBR material texture handles (owned by the renderer texture cache).
+	int		pbr_ao, pbr_normal, pbr_roughness, pbr_specular;
+	int		pbr_glossiness, pbr_metalness, pbr_emissive, pbr_orm;
 } texture_t;
 
 typedef struct
