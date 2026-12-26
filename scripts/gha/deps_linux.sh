@@ -85,9 +85,22 @@ if [ -n "${APPIMAGETOOL[$GH_CPU_ARCH]}" ]; then
 	chmod +x appimagetool.AppImage
 fi
 
-FFMPEG_ARCHIVE=$(get_ffmpeg_archive)
-wget https://github.com/FWGS/FFmpeg-Builds/releases/download/latest/$FFMPEG_ARCHIVE.tar.xz -qO- | tar -xJf -
-mv $FFMPEG_ARCHIVE ffmpeg
+# FFmpeg 7.1 prebuilts are available for Linux x86 only in this release.
+# Pin the release because "latest" now points to FFmpeg 9.0.
+FFMPEG_RELEASE=autobuild-2024-12-12-21-37
+if [ "$GH_CPU_ARCH" = "amd64" ] || [ "$GH_CPU_ARCH" = "i386" ]; then
+	if [ "$GH_CPU_ARCH" = "i386" ]; then
+		FFMPEG_ARCHIVE=ffmpeg-n7.1-58-g10aaf84f85-linux32-lgpl-shared-minimal-7.1
+	else
+		FFMPEG_ARCHIVE=ffmpeg-n7.1-58-g10aaf84f85-linux64-lgpl-shared-minimal-7.1
+	fi
+	wget "https://github.com/FWGS/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE/$FFMPEG_ARCHIVE.tar.xz" -O ffmpeg.tar.xz || die
+	tar -xJf ffmpeg.tar.xz || die
+	mv "$FFMPEG_ARCHIVE" ffmpeg
+	rm -f ffmpeg.tar.xz
+else
+	echo "FFmpeg prebuilts are not published for Linux architecture $GH_CPU_ARCH; building without optional FFmpeg support."
+fi
 
 wget "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.tar.gz" -qO- | tar -xzf -
 mv "SDL2-$SDL_VERSION" SDL2_src

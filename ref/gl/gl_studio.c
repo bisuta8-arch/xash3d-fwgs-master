@@ -137,6 +137,246 @@ float			m_flGaitMovement;
 int			g_nTopColor, g_nBottomColor;	// remap colors
 int			g_nFaceFlags, g_nForceFaceFlags;
 
+
+static qboolean g_studioPBRActive;
+
+#if XASH_WIN32 && !XASH_GL_STATIC && !XASH_GLES
+CVAR_DEFINE_AUTO( r_fake_rtx, "0", FCVAR_GLCONFIG, "enable GLSL 1.20 PBR materials for Studio Models" );
+
+typedef struct studio_pbr_program_s
+{
+	GLhandleARB program;
+	GLint hasAO, hasNormal, hasRoughness, hasSpecular;
+	GLint hasGlossiness, hasMetalness, hasEmissive, hasORM;
+} studio_pbr_program_t;
+
+static studio_pbr_program_t g_studioPBR;
+
+static const char studioPBRVertexShader[] =
+	"#version 120\n"
+	"varying vec3 vEyePos;\n"
+	"varying vec3 vNormal;\n"
+	"varying vec2 vUV;\n"
+	"varying vec4 vColor;\n"
+	"void main(void)\n"
+	"{\n"
+	" vec4 eyePos = gl_ModelViewMatrix * gl_Vertex;\n"
+	" vEyePos = eyePos.xyz;\n"
+	" vNormal = normalize(gl_NormalMatrix * gl_Normal);\n"
+	" vUV = gl_MultiTexCoord0.xy;\n"
+	" vColor = gl_Color;\n"
+	" gl_Position = gl_ProjectionMatrix * eyePos;\n"
+	"}\n";
+
+static const char studioPBRFragmentShader[] =
+	"#version 120\n"
+	"uniform sampler2D uBase;\n"
+	"uniform sampler2D uAO;\n"
+	"uniform sampler2D uNormal;\n"
+	"uniform sampler2D uRoughness;\n"
+	"uniform sampler2D uSpecular;\n"
+	"uniform sampler2D uGlossiness;\n"
+	"uniform sampler2D uMetalness;\n"
+	"uniform sampler2D uEmissive;\n"
+	"uniform sampler2D uORM;\n"
+	"uniform int uHasAO, uHasNormal, uHasRoughness, uHasSpecular;\n"
+	"uniform int uHasGlossiness, uHasMetalness, uHasEmissive, uHasORM;\n"
+	"varying vec3 vEyePos;\n"
+	"varying vec3 vNormal;\n"
+	"varying vec2 vUV;\n"
+	"varying vec4 vColor;\n"
+	"void main(void)\n"
+	"{\n"
+	" vec4 base = texture2D(uBase, vUV);\n"
+	" vec3 N = normalize(vNormal);\n"
+	" if (uHasNormal != 0) {\n"
+	"  vec3 q0 = dFdx(vEyePos), q1 = dFdy(vEyePos);\n"
+	"  vec2 st0 = dFdx(vUV), st1 = dFdy(vUV);\n"
+	"  vec3 T = normalize(q0 * st1.t - q1 * st0.t);\n"
+	"  vec3 B = normalize(-q0 * st1.s + q1 * st0.s);\n"
+	"  vec3 mapN = texture2D(uNormal, vUV).xyz * 2.0 - 1.0;\n"
+	"  N = normalize(mat3(T, B, N) * mapN);\n"
+	" }\n"
+	" vec3 orm = vec3(1.0, 0.65, 0.0);\n"
+	" if (uHasORM != 0) orm = texture2D(uORM, vUV).rgb;\n"
+	" float ao = (uHasORM != 0) ? orm.r : ((uHasAO != 0) ? texture2D(uAO, vUV).r : 1.0);\n"
+	" float roughness = (uHasORM != 0) ? orm.g : ((uHasRoughness != 0) ? texture2D(uRoughness, vUV).r : 0.65);\n"
+	" if (uHasORM == 0 && uHasRoughness == 0 && uHasGlossiness != 0) roughness = 1.0 - texture2D(uGlossiness, vUV).r;\n"
+	" float metalness = (uHasORM != 0) ? orm.b : ((uHasMetalness != 0) ? texture2D(uMetalness, vUV).r : 0.0);\n"
+	" float specMask = (uHasSpecular != 0) ? texture2D(uSpecular, vUV).r : 1.0;\n"
+	" roughness = clamp(roughness, 0.04, 1.0);\n"
+	" metalness = clamp(metalness, 0.0, 1.0);\n"
+	" vec3 L = normalize(vec3(0.35, 0.55, 0.76));\n"
+	" vec3 V = normalize(-vEyePos);\n"
+	" vec3 H = normalize(L + V);\n"
+	" float NdotL = max(dot(N, L), 0.0);\n"
+	" float NdotH = max(dot(N, H), 0.0);\n"
+	" float specPower = mix(128.0, 2.0, roughness * roughness);\n"
+	" vec3 dielectric = vec3(0.04 * specMask);\n"
+	" vec3 F0 = mix(dielectric, base.rgb, metalness);\n"
+	" float specular = pow(NdotH, specPower) * NdotL;\n"
+	" vec3 diffuse = base.rgb * vColor.rgb * (1.0 - metalness);\n"
+	" vec3 reflected = F0 * specular * vColor.rgb * (1.0 - roughness * 0.65);\n"
+	" vec3 emissive = (uHasEmissive != 0) ? texture2D(uEmissive, vUV).rgb : vec3(0.0);\n"
+	" vec3 color = (diffuse * ao) + reflected + emissive;\n"
+	" gl_FragColor = vec4(color, base.a * vColor.a);\n"
+	"}\n";
+
+static GLhandleARB R_StudioPBRCompileShader( GLenum type, const char *source )
+{
+	GLhandleARB shader = pglCreateShaderObjectARB( type );
+	GLint status = 0;
+
+	if( !shader ) return 0;
+	pglShaderSourceARB( shader, 1, (const GLcharARB **)&source, NULL );
+	pglCompileShaderARB( shader );
+	pglGetObjectParameterivARB( shader, GL_OBJECT_COMPILE_STATUS_ARB, &status );
+
+	if( !status )
+	{
+		char log[1024];
+		GLsizei length = 0;
+		pglGetInfoLogARB( shader, sizeof( log ), &length, log );
+		log[Q_min( length, (GLsizei)sizeof( log ) - 1)] = '\0';
+		gEngfuncs.Con_Printf( S_ERROR "Studio PBR shader compile failed: %s\n", log );
+		pglDeleteObjectARB( shader );
+		return 0;
+	}
+	return shader;
+}
+
+static void R_StudioPBRInit( void )
+{
+	GLhandleARB vertex, fragment;
+	GLint status = 0;
+	int i;
+	static const char *samplers[] =
+	{
+		"uBase", "uAO", "uNormal", "uRoughness", "uSpecular",
+		"uGlossiness", "uMetalness", "uEmissive", "uORM"
+	};
+
+	memset( &g_studioPBR, 0, sizeof( g_studioPBR ));
+	g_studioPBRActive = false;
+	gEngfuncs.Cvar_RegisterVariable( &r_fake_rtx );
+	if( !GL_Support( GL_SHADER_OBJECTS_EXT ) || !GL_Support( GL_SHADER_GLSL100_EXT ))
+		return;
+	if( glConfig.version_major < 2 || ( glConfig.version_major == 2 && glConfig.version_minor < 1 ) || GL_MaxTextureUnits() < 9 )
+		return;
+
+	vertex = R_StudioPBRCompileShader( GL_VERTEX_SHADER_ARB, studioPBRVertexShader );
+	if( !vertex ) return;
+	fragment = R_StudioPBRCompileShader( GL_FRAGMENT_SHADER_ARB, studioPBRFragmentShader );
+	if( !fragment )
+	{
+		pglDeleteObjectARB( vertex );
+		return;
+	}
+
+	g_studioPBR.program = pglCreateProgramObjectARB();
+	if( !g_studioPBR.program )
+	{
+		pglDeleteObjectARB( vertex );
+		pglDeleteObjectARB( fragment );
+		return;
+	}
+
+	pglAttachObjectARB( g_studioPBR.program, vertex );
+	pglAttachObjectARB( g_studioPBR.program, fragment );
+	pglLinkProgramARB( g_studioPBR.program );
+	pglGetObjectParameterivARB( g_studioPBR.program, GL_OBJECT_LINK_STATUS_ARB, &status );
+	pglDeleteObjectARB( vertex );
+	pglDeleteObjectARB( fragment );
+
+	if( !status )
+	{
+		char log[1024];
+		GLsizei length = 0;
+		pglGetInfoLogARB( g_studioPBR.program, sizeof( log ), &length, log );
+		log[Q_min( length, (GLsizei)sizeof( log ) - 1)] = '\0';
+		gEngfuncs.Con_Printf( S_ERROR "Studio PBR program link failed: %s\n", log );
+		pglDeleteObjectARB( g_studioPBR.program );
+		memset( &g_studioPBR, 0, sizeof( g_studioPBR ));
+		return;
+	}
+
+	pglUseProgramObjectARB( g_studioPBR.program );
+	for( i = 0; i < (int)ARRAYSIZE( samplers ); i++ )
+		pglUniform1iARB( pglGetUniformLocationARB( g_studioPBR.program, samplers[i] ), i );
+	g_studioPBR.hasAO = pglGetUniformLocationARB( g_studioPBR.program, "uHasAO" );
+	g_studioPBR.hasNormal = pglGetUniformLocationARB( g_studioPBR.program, "uHasNormal" );
+	g_studioPBR.hasRoughness = pglGetUniformLocationARB( g_studioPBR.program, "uHasRoughness" );
+	g_studioPBR.hasSpecular = pglGetUniformLocationARB( g_studioPBR.program, "uHasSpecular" );
+	g_studioPBR.hasGlossiness = pglGetUniformLocationARB( g_studioPBR.program, "uHasGlossiness" );
+	g_studioPBR.hasMetalness = pglGetUniformLocationARB( g_studioPBR.program, "uHasMetalness" );
+	g_studioPBR.hasEmissive = pglGetUniformLocationARB( g_studioPBR.program, "uHasEmissive" );
+	g_studioPBR.hasORM = pglGetUniformLocationARB( g_studioPBR.program, "uHasORM" );
+	pglUseProgramObjectARB( 0 );
+}
+
+qboolean R_PBRBegin( int textureIndex, const int *materialMaps )
+{
+	gl_texture_t *material;
+	int maps[8], i;
+
+	if( !r_fake_rtx.value || !g_studioPBR.program )
+		return false;
+	if( textureIndex <= 0 || textureIndex >= MAX_TEXTURES )
+		return false;
+
+	material = R_GetTexture( textureIndex );
+	if( materialMaps ) memcpy( maps, materialMaps, sizeof( maps ));
+	else
+	{
+		maps[0] = material->pbr_ao; maps[1] = material->pbr_normal;
+		maps[2] = material->pbr_roughness; maps[3] = material->pbr_specular;
+		maps[4] = material->pbr_glossiness; maps[5] = material->pbr_metalness;
+		maps[6] = material->pbr_emissive; maps[7] = material->pbr_orm;
+	}
+
+	if( !maps[0] && !maps[1] && !maps[2] && !maps[3] &&
+		!maps[4] && !maps[5] && !maps[6] && !maps[7] )
+		return false;
+
+	pglUseProgramObjectARB( g_studioPBR.program );
+	g_studioPBRActive = true;
+	pglUniform1iARB( g_studioPBR.hasAO, maps[0] != 0 );
+	pglUniform1iARB( g_studioPBR.hasNormal, maps[1] != 0 );
+	pglUniform1iARB( g_studioPBR.hasRoughness, maps[2] != 0 );
+	pglUniform1iARB( g_studioPBR.hasSpecular, maps[3] != 0 );
+	pglUniform1iARB( g_studioPBR.hasGlossiness, maps[4] != 0 );
+	pglUniform1iARB( g_studioPBR.hasMetalness, maps[5] != 0 );
+	pglUniform1iARB( g_studioPBR.hasEmissive, maps[6] != 0 );
+	pglUniform1iARB( g_studioPBR.hasORM, maps[7] != 0 );
+
+	for( i = 0; i < 8; i++ )
+		GL_Bind( i + 1, maps[i] ? maps[i] : tr.whiteTexture );
+	GL_SelectTexture( 0 );
+	return true;
+}
+
+static qboolean R_StudioPBRBegin( int textureIndex ) { return R_PBRBegin( textureIndex, NULL ); }
+
+void R_PBREnd( void )
+{
+	int i;
+	if( !g_studioPBR.program ) return;
+	g_studioPBRActive = false;
+	pglUseProgramObjectARB( 0 );
+	for( i = 1; i < 9; i++ )
+	{
+		GL_SelectTexture( i );
+		GL_TextureTarget( GL_NONE );
+	}
+	GL_SelectTexture( 0 );
+}
+#else
+static void R_StudioPBRInit( void ) { g_studioPBRActive = false; }
+static qboolean R_StudioPBRBegin( int textureIndex ) { (void)textureIndex; return false; }
+qboolean R_PBRBegin( int textureIndex, const int *materialMaps ) { (void)textureIndex; (void)materialMaps; return false; }
+void R_PBREnd( void ) {}
+#endif
+
 /*
 ====================
 R_StudioInit
@@ -152,6 +392,7 @@ void R_StudioInit( void )
 #endif
 
 	Matrix3x4_LoadIdentity( g_studio.rotationmatrix );
+	R_StudioPBRInit();
 
 	g_studio.interpolate = true;
 	g_studio.framecount = 0;
@@ -1915,6 +2156,8 @@ static void R_StudioDrawNormalMesh( short *ptricmds, vec3_t *pstudionorms, float
 		for( ; i > 0; i--, ptricmds += 4 )
 		{
 			R_StudioSetColorBegin( ptricmds, pstudionorms );
+			if( g_studioPBRActive )
+				pglNormal3fv( g_studio.norms[ptricmds[1]] );
 
 			pglTexCoord2f( ptricmds[2] * s, ptricmds[3] * t );
 			pglVertex3fv( g_studio.verts[ptricmds[0]] );
@@ -1947,6 +2190,8 @@ static void R_StudioDrawFloatMesh( short *ptricmds, vec3_t *pstudionorms )
 		for( ; i > 0; i--, ptricmds += 4 )
 		{
 			R_StudioSetColorBegin( ptricmds, pstudionorms );
+			if( g_studioPBRActive )
+				pglNormal3fv( g_studio.norms[ptricmds[1]] );
 			pglTexCoord2f( HalfToFloat( ptricmds[2] ), HalfToFloat( ptricmds[3] ));
 			pglVertex3fv( g_studio.verts[ptricmds[0]] );
 		}
@@ -2284,6 +2529,9 @@ static void R_StudioDrawPoints( void )
 			Matrix3x4_VectorTransform( g_studio.bonestransform[pvertbone[i]], pstudioverts[i], g_studio.verts[i] );
 			R_LightStrength( pvertbone[i], pstudioverts[i], g_studio.lightpos[i] );
 		}
+		// Keep transformed normals available to the GLSL 1.20 path.
+		for( i = 0; i < m_pSubModel->numnorms; i++ )
+			Matrix3x4_VectorRotate( g_studio.bonestransform[pnormbone[i]], pstudionorms[i], g_studio.norms[i] );
 	}
 
 	// generate shared normals for properly scaling glowing shell
@@ -2389,7 +2637,24 @@ static void R_StudioDrawPoints( void )
 
 		R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
 
-		if( r_studio_drawelements.value )
+		// PBR is limited to opaque, ordinary UV meshes. Chrome, masked,
+		// additive and translucent materials retain the legacy Studio path.
+		{
+			mstudiotexture_t *pbrTextures = ptexture;
+			qboolean pbrActive = false;
+
+			if( m_fDoRemap )
+			{
+				mstudiotexture_t *remap = gEngfuncs.CL_GetRemapInfoForEntity( RI.currententity )->ptexture;
+				if( remap ) pbrTextures = remap;
+			}
+
+			if( !( g_nFaceFlags & ( STUDIO_NF_CHROME | STUDIO_NF_MASKED | STUDIO_NF_ADDITIVE )) &&
+				R_ModelOpaque( RI.currententity->curstate.rendermode ) &&
+				!( r_lightmap->value && !r_fullbright->value ))
+				pbrActive = R_StudioPBRBegin( pbrTextures[pskinref[pmesh->skinref]].index );
+
+			if( r_studio_drawelements.value && !pbrActive )
 		{
 			if( FBitSet( g_nFaceFlags, STUDIO_NF_CHROME ))
 				R_StudioBuildArrayChromeMesh( ptricmds, pstudionorms, s, t, shellscale );
@@ -2406,6 +2671,10 @@ static void R_StudioDrawPoints( void )
 			else if( FBitSet( g_nFaceFlags, STUDIO_NF_UV_COORDS ))
 				R_StudioDrawFloatMesh( ptricmds, pstudionorms );
 			else R_StudioDrawNormalMesh( ptricmds, pstudionorms, s, t );
+			}
+
+			if( pbrActive )
+				R_PBREnd();
 		}
 
 		if( FBitSet( g_nFaceFlags, STUDIO_NF_MASKED ))
@@ -3718,6 +3987,52 @@ void R_DrawViewModel( void )
 
 /*
 ====================
+R_StudioLoadPBRMaps
+
+Load optional companion maps for a Studio Model base texture.
+The GL texture cache owns the companion images; the base texture
+only keeps their handles. This also allows maps to be shared safely
+when multiple model textures resolve to the same material path.
+====================
+*/
+static void R_StudioLoadPBRMaps( gl_texture_t *material, const char *mdlname, const char *name, int flags )
+{
+	static const char *mapSuffixes[] =
+	{
+		"_ao", "_normal", "_roughness", "_specular",
+		"_glossiness", "_metalness", "_emissive", "_orm"
+	};
+	int *handles[] =
+	{
+		&material->pbr_ao,
+		&material->pbr_normal,
+		&material->pbr_roughness,
+		&material->pbr_specular,
+		&material->pbr_glossiness,
+		&material->pbr_metalness,
+		&material->pbr_emissive,
+		&material->pbr_orm
+	};
+	char path[256];
+	int i;
+
+	for( i = 0; i < 8; i++ )
+	{
+		int mapFlags = flags & TF_NOMIPMAP;
+
+		if( !R_SearchForTextureReplacement( path, sizeof( path ), mdlname,
+			"materials/%s/%s%s.tga", mdlname, name, mapSuffixes[i] ))
+			continue;
+
+		if( i == 1 )
+			SetBits( mapFlags, TF_NORMALMAP );
+
+		*handles[i] = GL_LoadTexture( path, NULL, 0, mapFlags );
+	}
+}
+
+/*
+====================
 R_StudioLoadTexture
 
 load model texture with unique name
@@ -3822,6 +4137,15 @@ static void R_StudioLoadTexture( model_t *mod, studiohdr_t *phdr, mstudiotexture
 	{
 		// duplicate texnum for easy acess
 		tx->gl_texturenum = ptexture->index;
+	}
+
+	// Attach optional PBR maps to every regular Studio Model texture.
+	// Colormaps use palette/remap data and must retain their original path.
+	if( !FBitSet( ptexture->flags, STUDIO_NF_COLORMAP ) &&
+		ptexture->index > 0 && ptexture->index < MAX_TEXTURES &&
+		ptexture->index != tr.defaultTexture )
+	{
+		R_StudioLoadPBRMaps( R_GetTexture( ptexture->index ), mdlname, name, flags );
 	}
 }
 

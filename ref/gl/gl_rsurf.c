@@ -869,7 +869,7 @@ static void R_DrawTriangleOutlines( void )
 DrawGLPoly
 ================
 */
-static void DrawGLPoly( glpoly2_t *p, float xScale, float yScale )
+static void DrawGLPoly( glpoly2_t *p, float xScale, float yScale, const vec3_t normal )
 {
 	float		*v;
 	float		sOffset, sy;
@@ -923,6 +923,7 @@ static void DrawGLPoly( glpoly2_t *p, float xScale, float yScale )
 	if( xScale != 0.0f && yScale != 0.0f )
 		hasScale = true;
 
+	if( normal ) pglNormal3fv( normal );
 	pglBegin( GL_POLYGON );
 
 	for( i = 0, v = p->verts[0]; i < p->numverts; i++, v += VERTEXSIZE )
@@ -1167,7 +1168,7 @@ static void R_RenderFullbrights( void )
 		GL_Bind( XASH_TEXTURE0, i );
 
 		for( p = es; p; p = p->lumachain )
-			DrawGLPoly( p->surf->polys, 0.0f, 0.0f );
+			DrawGLPoly( p->surf->polys, 0.0f, 0.0f, p->surf->plane->normal );
 
 		fullbright_surfaces[i] = NULL;
 		es->lumachain = NULL;
@@ -1226,7 +1227,7 @@ static void R_RenderDetails( int passes )
 		{
 			fa = p->surf;
 			glt = R_GetTexture( fa->texinfo->texture->gl_texturenum ); // get texture scale
-			DrawGLPoly( fa->polys, glt->xscale, glt->yscale );
+			DrawGLPoly( fa->polys, glt->xscale, glt->yscale, fa->plane->normal );
 		}
 
 		detail_surfaces[i] = NULL;
@@ -1406,7 +1407,18 @@ static void R_RenderBrushPoly( msurface_t *fa, int cull_type )
 
 	R_RenderFullbrightForSurface( fa, t );
 	R_RenderDetailsForSurface( fa, t );
-	DrawGLPoly( fa->polys, 0.0f, 0.0f );
+	{
+		int maps[8] = { t->pbr_ao, t->pbr_normal, t->pbr_roughness, t->pbr_specular,
+			t->pbr_glossiness, t->pbr_metalness, t->pbr_emissive, t->pbr_orm };
+		qboolean pbrActive = false;
+
+		if( RI.currententity->curstate.rendermode == kRenderNormal &&
+			!( fa->flags & ( SURF_DRAWTURB | SURF_DRAWTILED )) )
+			pbrActive = R_PBRBegin( t->gl_texturenum, maps );
+
+		DrawGLPoly( fa->polys, 0.0f, 0.0f, fa->plane->normal );
+		if( pbrActive ) R_PBREnd();
+	}
 	R_RenderDecalsForSurface( fa, cull_type );
 	R_RenderLightmapForSurface( fa );
 }

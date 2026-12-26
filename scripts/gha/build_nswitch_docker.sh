@@ -8,8 +8,8 @@ build_hlsdk()
 	git checkout $1
 
 	# This is not our bug if HLSDK doesn't build with -Werrors enabled
-	./waf configure -T release --nswitch --disable-werror || die_configure
-	./waf build install --destdir=../pkgtemp/xash3d || die
+	python3 waf configure -T release --nswitch --disable-werror || die_configure
+	python3 waf build install --destdir=../pkgtemp/xash3d || die
 }
 
 git config --global --add safe.directory '*'
@@ -42,8 +42,8 @@ make -C libsolder install || die
 
 echo "Building engine..."
 
-./waf configure -T release --nswitch || die_configure
-./waf build install --destdir=pkgtemp/xash3d -v || die
+python3 waf configure -T release --nswitch || die_configure
+python3 waf build install --destdir=pkgtemp/xash3d -v || die
 
 echo "Building HLSDK..."
 

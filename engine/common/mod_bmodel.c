@@ -2643,6 +2643,10 @@ static void Mod_LoadTextureData( model_t *mod, dbspmodel_t *bmod, int textureInd
 	// 3. Internal from map
 
 	texture->gl_texturenum = 0;
+	texture->pbr_ao = texture->pbr_normal = 0;
+	texture->pbr_roughness = texture->pbr_specular = 0;
+	texture->pbr_glossiness = texture->pbr_metalness = 0;
+	texture->pbr_emissive = texture->pbr_orm = 0;
 	Q_strncpy( safemtname, mipTex->name, sizeof( safemtname ));
 	if( safemtname[0] == '*' )
 		safemtname[0] = '!'; // replace unexpected symbol
@@ -2699,6 +2703,35 @@ static void Mod_LoadTextureData( model_t *mod, dbspmodel_t *bmod, int textureInd
 	{
 		Con_DPrintf( S_ERROR "Unable to find %s.mip\n", mipTex->name );
 		texture->gl_texturenum = R_GetBuiltinTexture( REF_DEFAULT_TEXTURE );
+	}
+
+
+	// Load optional PBR companion maps for World and Brush Model materials.
+	// The renderer texture cache owns these handles; the model only references them.
+	if( Mod_AllowMaterials() && texture->gl_texturenum != R_GetBuiltinTexture( REF_DEFAULT_TEXTURE ))
+	{
+		static const char *suffixes[] =
+		{
+			"_ao", "_normal", "_roughness", "_specular",
+			"_glossiness", "_metalness", "_emissive", "_orm"
+		};
+		int *handles[] =
+		{
+			&texture->pbr_ao, &texture->pbr_normal, &texture->pbr_roughness, &texture->pbr_specular,
+			&texture->pbr_glossiness, &texture->pbr_metalness, &texture->pbr_emissive, &texture->pbr_orm
+		};
+		int i;
+
+		for( i = 0; i < ARRAYSIZE( suffixes ); i++ )
+		{
+			int mapFlags = ( i == 1 ) ? TF_NORMALMAP : 0;
+
+			if( Mod_SearchForTextureReplacement( texpath, sizeof( texpath ), mod->name, safemtname, suffixes[i] ))
+			{
+				*handles[i] = ref.dllFuncs.GL_LoadTexture( texpath, NULL, 0, mapFlags );
+				Mod_TextureReplacementReport( mod->name, safemtname, suffixes[i], *handles[i], texpath );
+			}
+		}
 	}
 
 	texture->fb_texturenum = 0;
