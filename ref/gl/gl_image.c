@@ -1406,6 +1406,26 @@ static void GL_DeleteTexture( gl_texture_t *tex )
 		return;
 	}
 
+	// Release companion PBR maps owned by this base texture. A map can be
+	// shared by multiple base materials, so only delete it after its last owner.
+	{
+		int *maps[] = { &tex->pbr_ao, &tex->pbr_normal, &tex->pbr_roughness,
+			&tex->pbr_specular, &tex->pbr_glossiness, &tex->pbr_metalness,
+			&tex->pbr_emissive, &tex->pbr_orm };
+		int i;
+		for( i = 0; i < ARRAYSIZE( maps ); i++ )
+		{
+			int mapnum = *maps[i];
+			*maps[i] = 0;
+			if( mapnum > 0 && mapnum < MAX_TEXTURES && &gl_textures[mapnum] != tex )
+			{
+				gl_texture_t *map = &gl_textures[mapnum];
+				if( map->pbr_refcount > 0 && --map->pbr_refcount == 0 )
+					GL_DeleteTexture( map );
+			}
+		}
+	}
+
 	// remove from hash table
 	prev = &gl_texturesHashTable[tex->hashValue];
 
@@ -1841,6 +1861,11 @@ void GL_FreeTexture( unsigned int texnum )
 {
 	// number 0 it's already freed
 	if( texnum == 0 || texnum >= MAX_TEXTURES )
+		return;
+
+	// Companion maps are owned by their base materials. Do not invalidate a
+	// map while one or more live materials still reference it.
+	if( gl_textures[texnum].pbr_refcount > 0 )
 		return;
 
 	GL_DeleteTexture( &gl_textures[texnum] );
